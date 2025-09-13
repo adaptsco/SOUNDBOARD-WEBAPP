@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Custom Numpad Soundboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(-45deg, #0f0c29, #302b63, #24243e, #111827);
+            background-size: 400% 400%;
+            animation: gradientShift 25s ease infinite;
+            color: #f3f4f6; /* Tailwind gray-100 */
+        }
+
+        @keyframes gradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(79, 70, 229, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0); }
+        }
+
+        .sound-pad {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-bottom-width: 3px;
+            transition: all 0.2s ease-in-out;
+            position: relative;
+        }
+
+        .sound-pad:hover {
+            transform: translateY(-4px) scale(1.03);
+            filter: brightness(1.2);
+            box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+        }
+
+        .sound-pad:active {
+            transform: translateY(1px) scale(1.0);
+            border-bottom-width: 2px;
+        }
+        
+        .sound-pad.playing {
+            background: rgba(79, 70, 229, 0.5); /* Indigo-600 with opacity */
+            border-color: rgba(99, 102, 241, 0.7);
+            animation: pulse 1.5s infinite;
+            transform: translateY(1px) scale(1.0);
+            border-bottom-width: 2px;
+        }
+
+        .key-display {
+            background-color: rgba(0,0,0,0.3);
+        }
+
+        #addSoundBtn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        h1#soundboardTitle {
+            text-shadow: 0 0 15px rgba(255, 255, 255, 0.3), 0 0 5px rgba(79, 70, 229, 0.5);
+        }
+
+        h1[contenteditable="true"]:focus {
+            outline: 2px solid #4f46e5;
+            border-radius: 4px;
+        }
+
+        .remove-sound-btn {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            width: 24px;
+            height: 24px;
+            background-color: rgba(239, 68, 68, 0.8); /* red-500 with opacity */
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 14px;
+            line-height: 1;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.2s ease-in-out;
+        }
+
+        .sound-pad:hover .remove-sound-btn {
+            opacity: 1;
+        }
+
+        @keyframes marquee {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+
+        .animate-marquee {
+            display: inline-block;
+            white-space: nowrap;
+            animation: marquee 20s linear infinite;
+            padding-left: 100%;
+        }
+
+        /* Animated background particles */
+        #background-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .particle {
+            position: absolute;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.08);
+            bottom: -150px;
+            animation: floatUp ease-in-out infinite;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.1);
+        }
+
+        @keyframes floatUp {
+            0% {
+                transform: translateY(0) translateX(0);
+                opacity: 0;
+            }
+            10%, 90% {
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(-120vh) translateX(20px);
+                opacity: 0;
+            }
+        }
+
+    </style>
+</head>
+<body class="flex flex-col items-center min-h-screen p-4 pt-12">
+
+    <div class="fixed top-0 left-0 w-full bg-black/30 backdrop-blur-sm text-gray-400 py-2 overflow-hidden z-50 border-b border-gray-700/50">
+        <div class="animate-marquee">
+            <span id="copyright-notice"></span>
+        </div>
+    </div>
+
+    <div class="w-full max-w-5xl text-center relative">
+        <header class="mb-6">
+            <h1 id="soundboardTitle" contenteditable="true" class="text-4xl md:text-5xl font-bold text-white mb-2 transition-all px-2 py-1">Custom Soundboard</h1>
+            <p class="text-lg text-gray-300">Add up to 15 sounds and play them with your numpad.</p>
+        </header>
+
+        <main>
+            <!-- Hidden file inputs -->
+            <input type="file" id="soundInput" accept="audio/*" class="hidden">
+            <input type="file" id="importInput" accept=".json" class="hidden">
+
+            <!-- Controls section -->
+            <div class="flex flex-wrap items-center justify-center gap-4 mb-6">
+                <button id="addSoundBtn" class="bg-indigo-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:shadow-indigo-500/50 hover:bg-indigo-500 transition-all duration-200 ease-in-out transform hover:-translate-y-1">Add Sound</button>
+                <button id="stopBtn" class="bg-red-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:shadow-red-500/50 hover:bg-red-500 transition-all duration-200 ease-in-out transform hover:-translate-y-1">Stop All (Space)</button>
+                <button id="importBtn" class="bg-green-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:shadow-green-500/50 hover:bg-green-500 transition-all duration-200 ease-in-out transform hover:-translate-y-1">Import</button>
+                <button id="exportBtn" class="bg-yellow-500 text-black font-bold py-3 px-6 rounded-lg shadow-lg hover:shadow-yellow-500/50 hover:bg-yellow-400 transition-all duration-200 ease-in-out transform hover:-translate-y-1">Export</button>
+                <button id="removeAllBtn" class="bg-gray-700 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:shadow-gray-500/50 hover:bg-gray-600 transition-all duration-200 ease-in-out transform hover:-translate-y-1">Remove All</button>
+            </div>
+            
+            <!-- Message area for user feedback -->
+            <div id="messageArea" class="text-gray-400 mb-4 h-6"></div>
+
+            <!-- Grid for sound pads -->
+            <div id="soundboard" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                <!-- Sound pads will be dynamically added here -->
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const soundboardTitle = document.getElementById('soundboardTitle');
+        const addSoundBtn = document.getElementById('addSoundBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const importBtn = document.getElementById('importBtn');
+        const exportBtn = document.getElementById('exportBtn');
+        const removeAllBtn = document.getElementById('removeAllBtn');
+        
+        const soundInput = document.getElementById('soundInput');
+        const importInput = document.getElementById('importInput');
+        
+        const soundboard = document.getElementById('soundboard');
+        const messageArea = document.getElementById('messageArea');
+
+        let sounds = [];
+        const MAX_SOUNDS = 15;
+        const KEY_MAP = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '.', '/', '*', '+', '-'];
+        const STORAGE_KEY_SOUNDS = 'customSoundboard_sounds';
+        const STORAGE_KEY_TITLE = 'customSoundboard_title';
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            createBackgroundAnimation();
+            setCopyrightNotice();
+        });
+
+        function setCopyrightNotice() {
+            const noticeElement = document.getElementById('copyright-notice');
+            if (noticeElement) {
+                const year = new Date().getFullYear();
+                const author = "Deepanshu Ghosalkar";
+                noticeElement.textContent = `© ${year} Custom Soundboard. All Rights Reserved By ${author}.| Don’t forget to give credits!`;
+            }
+        }
+
+        function createBackgroundAnimation() {
+            const container = document.createElement('div');
+            container.id = 'background-animation';
+            document.body.prepend(container);
+
+            const particleCount = 30;
+            for (let i = 0; i < particleCount; i++) {
+                const particle = document.createElement('div');
+                particle.classList.add('particle');
+
+                const size = Math.random() * 60 + 10;
+                particle.style.width = `${size}px`;
+                particle.style.height = `${size}px`;
+                particle.style.left = `${Math.random() * 100}%`;
+
+                const duration = Math.random() * 20 + 15;
+                particle.style.animationDuration = `${duration}s`;
+
+                const delay = Math.random() * 20;
+                particle.style.animationDelay = `-${delay}s`;
+
+                container.appendChild(particle);
+            }
+        }
+        
+        function loadState() {
+            // Load title
+            const savedTitle = localStorage.getItem(STORAGE_KEY_TITLE);
+            if (savedTitle) {
+                soundboardTitle.textContent = savedTitle;
+            }
+            
+            // Load sounds
+            const savedSounds = localStorage.getItem(STORAGE_KEY_SOUNDS);
+            if (savedSounds) {
+                try {
+                    const parsedSounds = JSON.parse(savedSounds);
+                    sounds = parsedSounds.map(s => ({...s, audio: new Audio(s.src) }));
+                    renderSoundboard();
+                } catch (e) {
+                    console.error("Failed to load sounds from storage:", e);
+                    localStorage.removeItem(STORAGE_KEY_SOUNDS);
+                }
+            }
+        }
+
+        // --- State Management ---
+        function saveSounds() {
+            // We only need to store src and name, not the audio object
+            const storableSounds = sounds.map(s => ({ src: s.src, name: s.name }));
+            localStorage.setItem(STORAGE_KEY_SOUNDS, JSON.stringify(storableSounds));
+        }
+
+        function saveTitle() {
+            localStorage.setItem(STORAGE_KEY_TITLE, soundboardTitle.textContent);
+        }
+
+        // --- Soundboard Rendering ---
+        function renderSoundboard() {
+            soundboard.innerHTML = ''; // Clear the board first
+            sounds.forEach((soundObj, index) => {
+                const key = KEY_MAP[index];
+                soundObj.key = key; // Assign key for keyboard mapping
+                
+                const pad = document.createElement('div');
+                pad.className = 'sound-pad flex flex-col items-center justify-center p-4 rounded-lg shadow-md cursor-pointer aspect-square';
+                
+                const shortName = soundObj.name.length > 20 ? soundObj.name.substring(0, 17) + '...' : soundObj.name;
+
+                pad.innerHTML = `
+                    <div class="remove-sound-btn" title="Remove sound">×</div>
+                    <div class="key-display absolute top-2 right-2 text-sm font-bold px-2 py-1 rounded">${key}</div>
+                    <div class="text-center font-semibold break-all mt-4">${shortName}</div>
+                `;
+
+                pad.addEventListener('click', () => playSound(soundObj, pad));
+                pad.querySelector('.remove-sound-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    removeSound(index);
+                });
+                
+                soundboard.appendChild(pad);
+            });
+            updateAddButtonState();
+        }
+
+        function updateAddButtonState() {
+            if (sounds.length >= MAX_SOUNDS) {
+                addSoundBtn.disabled = true;
+                showMessage(`Maximum of ${MAX_SOUNDS} sounds added.`, 'info');
+            } else {
+                addSoundBtn.disabled = false;
+            }
+        }
+
+
+        // --- Event Listeners ---
+        addSoundBtn.addEventListener('click', () => soundInput.click());
+        importBtn.addEventListener('click', () => importInput.click());
+        exportBtn.addEventListener('click', exportState);
+        stopBtn.addEventListener('click', stopAllSounds);
+        removeAllBtn.addEventListener('click', removeAllSounds);
+        soundboardTitle.addEventListener('blur', saveTitle);
+
+        soundInput.addEventListener('change', (event) => {
+            if (sounds.length >= MAX_SOUNDS) {
+                showMessage(`Limit of ${MAX_SOUNDS} sounds reached.`, 'error');
+                return;
+            }
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const audioSrc = e.target.result;
+                    const soundName = file.name.split('.').slice(0, -1).join('.') || 'Sound';
+                    
+                    const soundObj = { src: audioSrc, name: soundName, audio: new Audio(audioSrc) };
+                    sounds.push(soundObj);
+                    
+                    saveSounds();
+                    renderSoundboard();
+                };
+                reader.readAsDataURL(file);
+            }
+            soundInput.value = '';
+        });
+        
+        importInput.addEventListener('change', (event) => {
+             const file = event.target.files[0];
+             if(!file) return;
+             const reader = new FileReader();
+             reader.onload = (e) => {
+                 try {
+                     const importedState = JSON.parse(e.target.result);
+                     if(importedState.title && Array.isArray(importedState.sounds)) {
+                         soundboardTitle.textContent = importedState.title;
+                         sounds = importedState.sounds.map(s => ({ ...s, audio: new Audio(s.src) }));
+                         if(sounds.length > MAX_SOUNDS) {
+                            sounds.splice(MAX_SOUNDS); // Truncate if more than 15 sounds are imported
+                            showMessage(`Imported file had more than ${MAX_SOUNDS} sounds. Only the first ${MAX_SOUNDS} were loaded.`, 'info');
+                         }
+                         saveTitle();
+                         saveSounds();
+                         renderSoundboard();
+                     } else {
+                        throw new Error("Invalid file format");
+                     }
+                 } catch (err) {
+                     showMessage('Could not import. Invalid file format.', 'error');
+                     console.error("Import error:", err);
+                 }
+             };
+             reader.readAsText(file);
+             importInput.value = '';
+        });
+
+        // --- Core Functions ---
+        function playSound(soundObject, padElement) {
+            soundObject.audio.currentTime = 0;
+            soundObject.audio.play();
+            
+            // Manage 'playing' class with audio events for accuracy
+            padElement.classList.add('playing');
+            soundObject.audio.onended = () => {
+                padElement.classList.remove('playing');
+            };
+        }
+
+        function stopAllSounds() {
+            sounds.forEach(s => {
+                s.audio.pause();
+                s.audio.currentTime = 0;
+            });
+            // Also remove all 'playing' classes
+            document.querySelectorAll('.sound-pad.playing').forEach(pad => {
+                pad.classList.remove('playing');
+            });
+        }
+        
+        function removeSound(index) {
+            sounds.splice(index, 1);
+            saveSounds();
+            renderSoundboard();
+        }
+        
+        function removeAllSounds() {
+            sounds = [];
+            localStorage.removeItem(STORAGE_KEY_SOUNDS);
+            soundboard.innerHTML = '';
+            updateAddButtonState();
+            showMessage('All sounds removed.', 'info');
+        }
+
+        function exportState() {
+            if(sounds.length === 0) {
+                showMessage("Nothing to export. Add some sounds first!", 'error');
+                return;
+            }
+            const storableSounds = sounds.map(s => ({ src: s.src, name: s.name }));
+            const state = {
+                title: soundboardTitle.textContent,
+                sounds: storableSounds
+            };
+            const jsonString = JSON.stringify(state, null, 2);
+            const blob = new Blob([jsonString], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const safeTitle = soundboardTitle.textContent.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+            a.download = `${safeTitle || 'soundboard'}_export.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // Handle keyboard presses
+        document.addEventListener('keydown', (event) => {
+            if (event.target === soundboardTitle) return; // Don't trigger sounds while editing title
+            
+            if (event.code === 'Space' || event.key === ' ') {
+                event.preventDefault();
+                stopAllSounds();
+                return;
+            }
+            
+            const sound = sounds.find(s => s.key === event.key);
+            if (sound) {
+                event.preventDefault();
+                const soundIndex = sounds.indexOf(sound);
+                const pad = soundboard.children[soundIndex];
+                if (pad) playSound(sound, pad);
+            }
+        });
+        
+        function showMessage(text, type) {
+            messageArea.textContent = text;
+            setTimeout(() => messageArea.textContent = '', 3000);
+        }
+
+    </script>
+</body>
+</html>
+
